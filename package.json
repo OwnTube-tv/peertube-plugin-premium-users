@@ -22,13 +22,19 @@
       "scopes": [
         "video-edit"
       ]
+    },
+    {
+      "script": "dist/client/video-watch.js",
+      "scopes": [
+        "video-watch"
+      ]
     }
   ],
   "css": [
     "dist/assets/style.css"
   ],
   "engine": {
-    "peertube": ">=6.0.0"
+    "peertube": ">=8.3.0"
   },
   "homepage": "https://github.com/OwnTube-tv/peertube-plugin-premium-users",
   "repository": {
@@ -60,7 +66,7 @@
     "sv-SE": "./languages/sv.json"
   },
   "devDependencies": {
-    "@peertube/peertube-types": "^8.2.0",
+    "@peertube/peertube-types": "^8.3.2",
     "@tsconfig/node16": "^16.0.0",
     "@types/gtag.js": "^0.0.20",
     "@types/mocha": "^10.0.8",

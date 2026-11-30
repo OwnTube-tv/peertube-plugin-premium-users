@@ -4,7 +4,8 @@ const esbuild = require('esbuild')
 const clientFiles = [
   'common',
   'my-account/index',
-  'video-edit'
+  'video-edit',
+  'video-watch'
 ]
 
 const configs = clientFiles.map(f => ({
