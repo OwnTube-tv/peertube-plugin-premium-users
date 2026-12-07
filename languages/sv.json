@@ -38,5 +38,7 @@
   "Premium content": "Medlemsprogram",
   "Non-premium content": "Vanligt program",
   "Profile description is only available for premium users.": "Profilbeskrivningen är bara tillgänglig för medlemmar.",
-  "Why did you unsubscribe?": "Varför sade du upp prenumerationen?"
+  "Why did you unsubscribe?": "Varför sade du upp prenumerationen?",
+  "You have to login to see this video": "Du behöver logga in för att se det här programmet",
+  "In order to see this video you have to be a premium user. Login to verify your account.": "För att kunna se det här programmet behöver du vara medlem. Logga in för att verifiera dig."
 }
