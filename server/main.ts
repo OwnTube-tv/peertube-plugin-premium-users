@@ -31,6 +31,7 @@ import {
   SETTING_WHITELIST_USER_AGENT,
   UNSUBSCRIBE_FORM_EMBED_CODE,
   VIDEO_FIELD_IS_PREMIUM_CONTENT,
+  VIDEO_FIELD_IS_REPLACED,
   getPriceCouponSettingName,
   getPriceTrialDaysSettingName
 } from '../shared/constants'
@@ -475,6 +476,12 @@ async function register ({
 
           return p
         })
+
+        // Tells the client that this viewer got the replacement video
+        video.pluginData = {
+          ...(video.pluginData || {}),
+          [VIDEO_FIELD_IS_REPLACED]: 'true'
+        }
       } catch (err) {
         logger.error('Failed to replace premium video, will return original video.', { err })
       }
