@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import Stripe from 'stripe'
-import { VIDEO_FIELD_IS_PREMIUM_CONTENT } from '../../shared/constants'
+import { VIDEO_FIELD_IS_PREMIUM_CONTENT, VIDEO_FIELD_IS_REPLACED } from '../../shared/constants'
 
 const PAGE_URL = 'http://localhost:9000'
 
@@ -9,7 +9,8 @@ const PAGE_URL = 'http://localhost:9000'
  * current watch page, via the video API — deterministic and independent of
  * whether the browser can actually decode the HLS stream:
  *
- * - non-premium viewers get the replacement video's streaming playlists
+ * - non-premium viewers get the replacement video's streaming playlists,
+ *   and are told so
  * - premium viewers get the video's own streaming playlists
  * - downloads are disabled and torrent URLs stripped for everyone
  */
@@ -25,6 +26,7 @@ const expectVideoStream = async (page: Page, { premium, token }: { premium: bool
 
   const video = await response.json()
   expect(video.pluginData?.[VIDEO_FIELD_IS_PREMIUM_CONTENT]).toBe('true')
+  expect(video.pluginData?.[VIDEO_FIELD_IS_REPLACED]).toBe(premium ? undefined : 'true')
   expect(video.streamingPlaylists.length).toBeGreaterThan(0)
 
   for (const playlist of video.streamingPlaylists) {
@@ -125,6 +127,32 @@ test.describe('anonymous user', () => {
     await page.getByText('Premium video').click()
 
     await expectVideoStream(page, { premium: false })
+  })
+
+  test('is asked to login on a premium video and can close the popup', async ({ page }) => {
+    await page.goto(PAGE_URL);
+
+    await page.getByText('Premium video').click()
+
+    const modal = page.locator('ngb-modal-window')
+    await expect(modal).toContainText('You have to login to see this video')
+
+    await modal.getByTitle('Close this modal').click()
+    await expect(modal).toBeHidden()
+
+    // The replacement video is still there to watch
+    await expectVideoStream(page, { premium: false })
+  })
+
+  test('is sent from the popup to the signup page, with a redirect to the premium page', async ({ page }) => {
+    await page.goto(PAGE_URL);
+
+    await page.getByText('Premium video').click()
+
+    await page.locator('ngb-modal-window').getByRole('button', { name: 'Create an account' }).click()
+
+    await page.waitForURL(/\/signup\?redirect=/)
+    expect(new URL(page.url()).searchParams.get('redirect')).toBe('/my-account/p/premium')
   })
 
   // Set by the prep script: administrators are exempt from the description hiding
