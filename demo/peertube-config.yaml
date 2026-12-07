@@ -14,3 +14,9 @@ signup:
   limit: -1
   requires_approval: false
   requires_email_verification: false
+
+# PeerTube 9 asks administrators for their password again before sensitive actions, such as
+# installing a plugin. The prep installs the plugin with peertube-cli, which doesn't send it.
+security:
+  password_confirmation:
+    enabled: false
