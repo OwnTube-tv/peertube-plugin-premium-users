@@ -1,7 +1,7 @@
 # PeerTube plugin premium users
 
 ## About
-This plugin will add a video field where uploaders can choose whether the video is a premium video or not. Premium videos will only be shown for paid users, other users will see a preselected default video.
+This plugin will add a video field where uploaders can choose whether the video is a premium video or not. Premium videos will only be shown for paid users, other users will see a preselected default video. Visitors who aren't logged in are also asked to log in or create an account.
 To become a premium user a user has to go to My account > Premium and click "Subscribe to become a premium user". He will then be redirected to Stripe and when the checkout is complete he's a premium user.
 
 ### How to manually add premium users
@@ -24,6 +24,7 @@ The account description is a common spam vector, so the plugin hides it for ever
 This is presentation-level only: the description can still be set through `PUT /api/v1/users/me`, and it is still rendered in the account page's HTML metadata and ActivityPub objects. Preventing that needs a server-side hook in PeerTube, see [Chocobozzz/PeerTube#7768](https://github.com/Chocobozzz/PeerTube/issues/7768).
 
 ## Prerequisites
+* PeerTube 8.3.0 or later.
 * Stripe API key.
 * Stripe webhook listening for `checkout.session.completed`, `customer.subscription.created`, `invoice.paid` and `invoice.payment_failed` pointed to `{PEERTUBE_URL}/plugins/premium-users/router/stripe-webhook`.
 * Stripe product whom premium users will subscribe to.
