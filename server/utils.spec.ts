@@ -5,6 +5,7 @@ import type { NextFunction, Request, RequestHandler, Response } from 'express'
 import {
   buildRouteHandlerWrapper,
   isPremiumUser,
+  pickStripeCustomer,
   ONE_DAY,
   shouldHideAccountDescription,
   USER_ROLE_ADMINISTRATOR,
@@ -56,6 +57,71 @@ describe('utils', () => {
 
     it('hides the description when the role is unknown', () => {
       equal(shouldHideAccountDescription({ isLocalAccount: true }), true)
+    })
+  })
+
+  describe('pickStripeCustomer', () => {
+    const FIELD = 'https://peertube.example-userId'
+    const USER_ID = 2
+
+    const customer = (id: string, userId?: string): Stripe.Customer =>
+      ({ id, metadata: userId === undefined ? {} : { [FIELD]: userId } }) as unknown as Stripe.Customer
+
+    const pick = async (customers: Stripe.Customer[], existingUserIds: number[] = []) =>
+      pickStripeCustomer({
+        customers,
+        userId: USER_ID,
+        userIdFieldName: FIELD,
+        userExists: async (id) => Promise.resolve(existingUserIds.includes(id))
+      })
+
+    it('returns nothing when there is no customer', async () => {
+      equal(await pick([]), undefined)
+    })
+
+    it('uses the customer linked to the user as is', async () => {
+      const own = customer('cus_own', '2')
+
+      deepEqual(await pick([own], [2]), { customer: own, shouldLink: false })
+    })
+
+    it('links a customer without a user id', async () => {
+      const outside = customer('cus_outside')
+
+      deepEqual(await pick([outside]), { customer: outside, shouldLink: true })
+    })
+
+    it('links a customer whose user id is empty or not a number', async () => {
+      const empty = customer('cus_empty', '')
+      const garbage = customer('cus_garbage', 'abc')
+
+      deepEqual(await pick([empty]), { customer: empty, shouldLink: true })
+      deepEqual(await pick([garbage]), { customer: garbage, shouldLink: true })
+    })
+
+    it('links a customer whose user has been removed', async () => {
+      const stale = customer('cus_stale', '1')
+
+      deepEqual(await pick([stale], [2]), { customer: stale, shouldLink: true })
+    })
+
+    it('leaves a customer linked to another existing user alone', async () => {
+      equal(await pick([customer('cus_other', '1')], [1, 2]), undefined)
+    })
+
+    it('prefers the customer linked to the user over one that could be linked', async () => {
+      const own = customer('cus_own', '2')
+
+      deepEqual(await pick([customer('cus_outside'), customer('cus_stale', '1'), own], [2]), {
+        customer: own,
+        shouldLink: false
+      })
+    })
+
+    it('skips the customer of another existing user and links the next one', async () => {
+      const stale = customer('cus_stale', '3')
+
+      deepEqual(await pick([customer('cus_other', '1'), stale], [1, 2]), { customer: stale, shouldLink: true })
     })
   })
 

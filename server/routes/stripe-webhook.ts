@@ -186,10 +186,12 @@ export class StripeWebhook {
         throw Error(`Customer ${session.customer as string} is deleted.`)
       }
 
-      const metadataFieldName = getStripeCustomerMetadataFieldNames(this.peertubeHelpers).userId
+      const fieldNames = getStripeCustomerMetadataFieldNames(this.peertubeHelpers)
+      const metadataFieldName = fieldNames.userId
       const userId = customer.metadata[metadataFieldName]
 
-      if (userId !== null && !isNaN(+userId)) {
+      // The user id is only trusted if its user still exists, the Peertube user may have been removed
+      if (userId !== null && !isNaN(+userId) && await this.storage.userExists(+userId)) {
         return
       }
 
@@ -203,7 +205,8 @@ export class StripeWebhook {
         this.logger.info(`Adding user id ${id} to stripe customer ${customer.id}.`)
         await stripe.customers.update(customer.id, {
           metadata: {
-            [metadataFieldName]: id
+            [metadataFieldName]: id,
+            [fieldNames.deletedAt]: ''
           }
         })
         return
