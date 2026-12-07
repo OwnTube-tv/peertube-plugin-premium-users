@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Frame, Page } from '@playwright/test';
 import Stripe from 'stripe'
 import { VIDEO_FIELD_IS_PREMIUM_CONTENT } from '../../shared/constants'
 
@@ -170,37 +170,65 @@ const signupViaBecomePremium = async (
   await page.waitForURL(/premium/i)
 }
 
+// Stripe Checkout renders its payment form inside an iframe. Older layouts had it on the page
+// itself, so look in every frame, the main one included, for the form's submit button.
+const findStripePaymentForm = async (page: Page): Promise<Frame> => {
+  const deadline = Date.now() + 15_000
+
+  while (Date.now() < deadline) {
+    for (const frame of page.frames()) {
+      const submitButtons = await frame.getByTestId('payment-form-submit-button')
+        .or(frame.getByTestId('hosted-payment-submit-button'))
+        .count()
+        .catch(() => 0) // The frame may be navigating or gone
+
+      if (submitButtons > 0) return frame
+    }
+
+    await page.waitForTimeout(250)
+  }
+
+  throw new Error('Could not find the payment form on the Stripe Checkout page within 15s.')
+}
+
 // Fill in and submit the Stripe Checkout page with the standard test card,
 // then wait for the premium confirmation back on the instance.
 const completeStripeCheckout = async (page: Page, cardholderName: string): Promise<void> => {
+  const form = await findStripePaymentForm(page)
+
   // Stripe Checkout renders differently depending on the visitor's region:
-  // either a payment method accordion precedes the card fields (e.g. Card +
+  // either the payment methods are collapsed behind buttons (e.g. Card +
   // Klarna for Swedish visitors), or the card fields are visible directly.
-  const cardNumber = page.getByLabel(/card number/i)
-  const cardAccordion = page.getByTestId('card-accordion-item-button')
-  await cardNumber.or(cardAccordion).first().waitFor({ state: 'attached' })
+  const cardNumber = form.getByLabel(/card number/i)
 
   if (await cardNumber.count() === 0) {
-    // The accordion button never passes actionability checks, so dispatch
-    // the click programmatically.
-    await cardAccordion.dispatchEvent('click')
+    // The button never passes actionability checks, so dispatch the click programmatically.
+    await form.getByRole('button', { name: /^card/i })
+      .or(form.getByTestId('card-accordion-item-button'))
+      .first()
+      .dispatchEvent('click')
   }
 
   await cardNumber.fill('4242 4242 4242 4242')
-  await page.getByLabel(/expiration/i).fill('05/32')
-  await page.getByPlaceholder(/cvc/i).fill('123')
-  await page.getByPlaceholder(/full name/i).fill(cardholderName)
+  await form.getByLabel(/expiration/i).fill('05/32')
+  await form.getByLabel(/security code/i).or(form.getByPlaceholder(/cvc/i)).first().fill('123')
+  await form.getByLabel(/name on card/i).or(form.getByPlaceholder(/full name/i)).first().fill(cardholderName)
 
   // "Save my information" is sometimes pre-checked and then demands a phone
   // number (whose country-code select also shadows the billing country
   // field) — opt out before touching the country selector.
-  const saveInfo = page.getByRole('checkbox', { name: /save my information/i })
+  const saveInfo = form.locator('#payment-linkOptInInput')
+    .or(form.getByRole('checkbox', { name: /save my information/i }))
+    .first()
   if (await saveInfo.count() > 0 && await saveInfo.isChecked()) {
     await saveInfo.dispatchEvent('click')
   }
 
-  await page.getByLabel(/country or region/i).selectOption('Sweden')
-  await page.getByTestId('hosted-payment-submit-button').click()
+  await form.getByLabel(/^country/i).first().selectOption({ label: 'Sweden' })
+  await form.getByTestId('payment-form-submit-button')
+    .or(form.getByTestId('hosted-payment-submit-button'))
+    .first()
+    .click()
 
   // Stripe processes the payment (or, for trials, a setup intent) before
   // redirecting back — legitimately slower than a page navigation
