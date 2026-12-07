@@ -176,6 +176,50 @@ export const shouldHideAccountDescription = (options: {
   return !isPremiumUser(userInfo)
 }
 
+/**
+ * Picks the Stripe customer to use for a checkout among the customers that share the user's email.
+ *
+ * - A customer that's already linked to the user is used as is.
+ * - A customer that isn't linked to an existing user (no user id, or the id of a removed user)
+ *   is used, and has to be linked to the user.
+ * - A customer that's linked to another existing user is left alone: Stripe keeps the old address
+ *   when a user changes their Peertube email, so the email doesn't prove whose customer it is.
+ *
+ * Returns undefined if there's no customer to use, in which case a new one should be created.
+ */
+export const pickStripeCustomer = async (options: {
+  customers: Stripe.Customer[]
+  userId: number
+  userIdFieldName: string
+  userExists: (userId: number) => Promise<boolean>
+}): Promise<{ customer: Stripe.Customer, shouldLink: boolean } | undefined> => {
+  const { customers, userId, userIdFieldName, userExists } = options
+
+  const getLinkedUserId = (customer: Stripe.Customer): number => {
+    const value = customer.metadata[userIdFieldName]
+
+    return value ? Number(value) : NaN
+  }
+
+  const ownCustomer = customers.find((customer) => getLinkedUserId(customer) === userId)
+
+  if (ownCustomer) {
+    return { customer: ownCustomer, shouldLink: false }
+  }
+
+  for (const customer of customers) {
+    const linkedUserId = getLinkedUserId(customer)
+
+    if (Number.isInteger(linkedUserId) && await userExists(linkedUserId)) {
+      continue
+    }
+
+    return { customer, shouldLink: true }
+  }
+
+  return undefined
+}
+
 export const getCustomerSubscriptions = async (
   customer: Stripe.Customer,
   settingsManager: PluginSettingsManager,

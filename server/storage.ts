@@ -76,6 +76,15 @@ export class Storage {
     return Boolean(result)
   }
 
+  userExists = async (userId: number): Promise<boolean> => {
+    const users = await this.sequelLight.query(`SELECT id FROM public.user WHERE id = ?`, {
+      type: sequelize.QueryTypes.SELECT,
+      replacements: [userId]
+    }) as { id: number }[]
+
+    return users.length > 0
+  }
+
   getUserIdByEmail = async (email: string): Promise<number | undefined> => {
     const [{ id } = {}] = await this.sequelLight.query(`SELECT id FROM public.user WHERE email = ?`, {
       type: sequelize.QueryTypes.SELECT,

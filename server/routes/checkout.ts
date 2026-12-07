@@ -7,7 +7,7 @@ import {
   type PeerTubeHelpers,
   type PluginSettingsManager
 } from '@peertube/peertube-types'
-import { getStripeCustomerMetadataFieldNames, resolvePriceSettings } from '../utils'
+import { getStripeCustomerMetadataFieldNames, pickStripeCustomer, resolvePriceSettings } from '../utils'
 
 export class CheckoutRoute {
   peertubeHelpers: PeerTubeHelpers
@@ -55,22 +55,35 @@ export class CheckoutRoute {
     const customerRes = await stripe.customers.search({
       query: `email:"${user.email}"`
     })
-    let customer = customerRes.data.pop()
+    const fieldNames = getStripeCustomerMetadataFieldNames(this.peertubeHelpers)
+    const picked = await pickStripeCustomer({
+      customers: customerRes.data,
+      userId: user.id,
+      userIdFieldName: fieldNames.userId,
+      userExists: this.storage.userExists
+    })
+    let customer = picked?.customer
 
-    if (customer) {
-      const customerUserId = customer.metadata[getStripeCustomerMetadataFieldNames(this.peertubeHelpers).userId]
-
+    if (customer && picked?.shouldLink) {
       /*
-       * If the Stripe customer is connected with another user,
-       * due to previously being premium and then deleted their Peertube user,
-       * update the metadata to point to the current Peertube user.
+       * The Stripe customer isn't connected with an existing Peertube user:
+       * it was created outside of Peertube, or its user was premium and then deleted their Peertube user.
+       * Update the metadata to point to the current Peertube user.
        */
-      if (Number(customerUserId) !== user.id) {
-        await stripe.customers.update(customer.id, {
+      this.peertubeHelpers.logger.debug('Will link Stripe customer ' + customer.id + ' to Peertube user id.')
+
+      try {
+        customer = await stripe.customers.update(customer.id, {
           metadata: {
-            [getStripeCustomerMetadataFieldNames(this.peertubeHelpers).userId]: user.id
+            [fieldNames.userId]: user.id,
+            [fieldNames.deletedAt]: ''
           }
         })
+      } catch (err) {
+        this.peertubeHelpers.logger.error('Failed to link Stripe customer to Peertube user', { err })
+
+        res.status(500).json({})
+        return
       }
     }
 
@@ -82,28 +95,11 @@ export class CheckoutRoute {
           email: user.email,
           name: user.username,
           metadata: {
-            [getStripeCustomerMetadataFieldNames(this.peertubeHelpers).userId]: user.id
+            [fieldNames.userId]: user.id
           }
         })
       } catch (err) {
         this.peertubeHelpers.logger.error('Failed to create customer', { err })
-      }
-    }
-
-    if (customer && !customer.metadata[getStripeCustomerMetadataFieldNames(this.peertubeHelpers).userId]) {
-      this.peertubeHelpers.logger.debug(
-        'Customer seems to\'ve been created outside of Peertube, will add Peertube user id.'
-      )
-
-      try {
-        await stripe.customers.update(customer.id, {
-          metadata: {
-            ...customer.metadata,
-            [getStripeCustomerMetadataFieldNames(this.peertubeHelpers).userId]: user.id
-          }
-        })
-      } catch (err) {
-        this.peertubeHelpers.logger.error('Failed to update customer', { err })
       }
     }
 
