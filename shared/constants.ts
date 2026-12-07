@@ -9,6 +9,8 @@ export const SETTING_WHITELIST_USER_AGENT = 'whitelist-user-agent'
 export const SETTING_PRICE_SORT_ORDER = 'price-sort-order'
 export const UNSUBSCRIBE_FORM_EMBED_CODE = 'unsubscribe-form-embed-code'
 export const VIDEO_FIELD_IS_PREMIUM_CONTENT = 'is-premium-content'
+// Set by the server on a premium video when the viewer gets the replacement video instead
+export const VIDEO_FIELD_IS_REPLACED = 'is-replaced'
 
 export const PRICE_SORT_LOWEST_FIRST = 'lowest-first'
 export const PRICE_SORT_HIGHEST_FIRST = 'highest-first'
